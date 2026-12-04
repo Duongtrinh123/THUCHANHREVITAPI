@@ -1,76 +1,75 @@
-﻿using System;
+﻿using Autodesk.Revit.Attributes;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
+using RestSharp;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Autodesk.Revit.DB;
-using Autodesk.Revit.UI;
-
-namespace _20._11._2026
+namespace testRevit2
 {
     [Autodesk.Revit.Attributes.Transaction(Autodesk.Revit.Attributes.TransactionMode.Manual)]
     public class Class1 : IExternalCommand
 
     {
-        [Obsolete]
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             UIDocument uidoc = commandData.Application.ActiveUIDocument;
             Document doc = uidoc.Document;
-            FilteredElementCollector collecter = new FilteredElementCollector(doc);
-            ElementCategoryFilter filter = new ElementCategoryFilter(BuiltInCategory.OST_Walls);
-            IList<Element> wallList = collecter.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            Selection selElement = uidoc.Selection;
 
-            StringBuilder sb = new StringBuilder();
-            foreach (Element wall in wallList) //for each wall
+            StringBuilder strTemp = new StringBuilder();
+
+            foreach (ElementId eleId in selElement.GetElementIds())
             {
-                sb.AppendLine(wall.Name + "::" + wall.Id);
-                foreach (Parameter para in wall.Parameters) //for each parameter
+                Element elem = doc.GetElement(eleId);
+
+                strTemp.AppendLine("Đây là đối tượng " + elem.Category.Name);
+
+                if (elem.Category.Name == "Walls" ||
+                    elem.Category.Name == "Structural Columns" ||
+                    elem.Category.Name == "Structural Framing" ||
+                    elem.Category.Name == "Doors" ||
+                    elem.Category.Name == "Windows")
                 {
-                    sb.Append(this.getParameterInfomation(para, doc, ":")); //print parameter information
-                    sb.AppendLine();
+                    strTemp.AppendLine(getCoordinateString(elem));
                 }
-                sb.AppendLine();
             }
-            MessageBox.Show(sb.ToString());
+
+            MessageBox.Show(strTemp.ToString());
+
             return Result.Succeeded;
         }
 
-        [Obsolete]
-        private string getParameterInfomation(Parameter para, Document doc, string seperator)
+        private string getCoordinateString(Element elem)
         {
-            string defName = para.Definition.Name;
-            switch (para.StorageType)
+            string position = "default";
+
+            LocationPoint locationPoint = elem.Location as LocationPoint;
+
+            if (locationPoint != null)
             {
-                case StorageType.Double: //if the parameter is a double, use AsValueString() to return the value
-                    return defName + seperator + para.AsValueString();
-                case StorageType.ElementId:
-                    //if the parameter is a element id, its IntegerValue would be either a positive integer or -1
-                    //-1 means an invalid element id
-                    ElementId id = para.AsElementId();
-                    if (id.IntegerValue >= 0) //if IntegerValue is not -1, we can get the parameter by Element.Name
-                        return defName + seperator + doc.GetElement(id).Name;
-                    else //if IntegerValue is -1, print -1 because it is an invalid ElementId
-                        return defName + seperator + id.IntegerValue.ToString();
-                //case StorageType.Integer: //if the parameter is an integer, it would be a boolean or an integer
-                //    if (ParameterType.YesNo == para.Definition.ParameterType)//if it is a boolean (0 or 1)
-                //    {
-                //        //we must use true or false to represent the parameter instead of 0 or 1
-                //        if (para.AsInteger() == 0)
-                //            return defName + seperator + "False";
-                //        else //para.AsInteger() == 1
-                //            return defName + seperator + "True";
-                //    }
-                //    else //if it is an integer, just use AsInteger().ToString() to get the string value
-                //    {
-                //        return defName + seperator + para.AsInteger().ToString();
-                //    }
-                case StorageType.String: //if it is a string, we can return it by AsString()
-                    return defName + seperator + para.AsString();
-                default:
-                    return "unknown parameter";
+                XYZ point = locationPoint.Point as XYZ;
+                position = "Point" + point.ToString();
             }
+
+            LocationCurve locationCurve = elem.Location as LocationCurve;
+
+            if (locationCurve != null)
+            {
+                Line locationLine = locationCurve.Curve as Line;
+
+                XYZ startPoint = locationLine.GetEndPoint(0);
+                XYZ endPoint = locationLine.GetEndPoint(1);
+
+                position = "Start Point:" + startPoint.ToString()
+                    + "\nEnd Point" + endPoint.ToString();
+            }
+
+            return position;
         }
     }
 }
